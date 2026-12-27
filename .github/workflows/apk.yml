@@ -1,0 +1,29 @@
+name: Build APK
+on: [workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: termux/termux-x11, ref: master, path: x11, submodules: recursive }
+      - run: unzip -o chromium-desktop-x11.zip -x '.github/*'
+      - uses: docker/setup-qemu-action@v3
+      - name: Build Linux system with Chromium
+        run: |
+          mkdir rootfs
+          docker run --rm --platform linux/arm64 -v "$PWD/rootfs:/out" debian:trixie-slim sh -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends chromium xfwm4 dbus-x11 xkb-data ca-certificates fonts-noto-core fonts-noto-color-emoji
+            apt-get clean
+            rm -rf /var/lib/apt/lists/*
+            tar --one-file-system --hard-dereference --exclude=./out -C / -czf /out/rootfs.bin .'
+          sudo chown $USER rootfs/rootfs.bin
+      - run: bash patch.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: cd x11 && chmod +x gradlew && ./gradlew :lorie-app:assembleDebug --no-configuration-cache
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chromium-desktop-apk
+          path: x11/lorie-app/build/outputs/apk/**/*.apk
