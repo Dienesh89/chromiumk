@@ -8,13 +8,28 @@ jobs:
       - uses: actions/checkout@v4
         with: { repository: termux/termux-x11, ref: master, path: x11, submodules: recursive }
       - run: unzip -o chromium-desktop-x11.zip -x '.github/*'
+      - name: Fit to screen fix
+        run: |
+          cat > overlay/start.sh <<'EOF'
+          rm -f /root/.config/chromium/Singleton*
+          matchbox-window-manager -use_titlebar no &
+          sleep 1
+          while true; do
+            chromium --no-sandbox --test-type --disable-gpu --no-first-run --start-maximized --force-device-scale-factor=2
+            sleep 2
+          done &
+          cat >/dev/null
+          EOF
+          sed -i 's/"displayResolutionMode", "scaled"/"displayResolutionMode", "native"/' overlay/Boot.java
+          grep -q '"displayResolutionMode", "native"' overlay/Boot.java
       - uses: docker/setup-qemu-action@v3
       - name: Build Linux system with Chromium
         run: |
           mkdir rootfs
           docker run --rm --platform linux/arm64 -v "$PWD/rootfs:/out" debian:trixie-slim sh -ec '
             apt-get update
-            apt-get install -y --no-install-recommends chromium xfwm4 dbus-x11 xkb-data ca-certificates fonts-noto-core fonts-noto-color-emoji
+            apt-get install -y --no-install-recommends chromium matchbox-window-manager dbus-x11 xkb-data ca-certificates fonts-noto-core fonts-noto-color-emoji
+            command -v matchbox-window-manager
             apt-get clean
             rm -rf /var/lib/apt/lists/*
             tar --one-file-system --hard-dereference --exclude=./out -C / -czf /out/rootfs.bin .'
